@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brain Quest</title>
+<meta name="claude:search" content="Brain Quest is a colourful 20-level brain puzzle game for phones. Players match pairs, remember tile patterns, solve number series and spot the odd one out against a timer.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* 1. COLOURS */
+:root{--bg:#eef0ff;--panel:#fff;--ink:#25185c;--tile:#6c4cf1;--sun:#ffc93c;--pink:#ff5d8f;--mint:#20c7a5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#181038;--panel:#2a1f5c;--ink:#f3f0ff}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#181038;--panel:#2a1f5c;--ink:#f3f0ff}
+/* 2. LAYOUT */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font-family:Fredoka,system-ui,sans-serif;text-align:center;user-select:none}
+main{max-width:430px;margin:auto;padding:14px}
+h1{font-size:2rem}
+.stats{display:flex;gap:8px;margin:10px 0}
+.stats div{flex:1;background:var(--panel);border-radius:14px;padding:8px}
+.stats b{display:block;font-size:1.35rem}
+.bar{height:10px;background:var(--panel);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--mint);transition:width 1s linear}
+#msg{min-height:3.2em;display:flex;align-items:center;justify-content:center;font-size:1.15rem;margin:6px 0}
+/* 3. TILES AND BUTTONS */
+#board{display:grid;gap:8px}
+button{font:600 1rem Fredoka,system-ui,sans-serif;border:0;border-radius:14px;cursor:pointer}
+.tile{aspect-ratio:1;background:var(--tile);color:#fff;font-size:clamp(1.2rem,7vw,2rem);transition:transform .2s,background .2s;animation:pop .35s backwards}
+.tile:active{transform:scale(.9)}
+.tile.open{background:var(--sun);transform:rotateY(360deg);transition:.4s}
+.tile.good{background:var(--mint)}
+.tile.bad{background:var(--pink);animation:shake .3s}
+.wide{aspect-ratio:auto;padding:18px}
+.actions{display:flex;gap:8px;margin-top:16px}
+.actions button{flex:1;padding:14px 4px;background:var(--panel);color:var(--ink)}
+.actions #next{background:var(--sun);color:#25185c}
+button:disabled{opacity:.4}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes shake{33%{transform:translateX(-6px)}66%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 9. SCREENS AND GAME LOOK */
+body{background-image:radial-gradient(circle at 15% 0,#6c4cf155,transparent 45%),radial-gradient(circle at 100% 100%,#ff5d8f44,transparent 45%);min-height:100vh}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top h1{font-size:1.6rem}
+#sound,#mute2{padding:10px 14px;background:var(--panel);color:var(--ink)}
+.stats div{box-shadow:0 4px 0 #0002}
+.tile,.actions button,.big{box-shadow:0 5px 0 #0003}
+#screen{position:fixed;inset:0;background:linear-gradient(165deg,#3b1fa8,#6c4cf1 55%,#ff5d8f);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;z-index:5}
+#screen[hidden]{display:none}
+.card{width:100%;max-width:340px;margin:auto;animation:pop .35s}
+.logo{font-size:5rem}
+.card h2{font-size:2.6rem;line-height:1.1;margin:8px 0}
+.card p{font-size:1.15rem;margin:10px 0;white-space:pre-line}
+.big{display:block;width:100%;padding:16px;margin-top:14px;font-size:1.25rem;background:var(--sun);color:#25185c}
+.big.alt,#mute2{background:#fff;color:#25185c}
+#mute2{margin-top:20px}
+</style>
+</head>
+<body>
+<div id="screen"><div class="card">
+  <div class="logo" id="icon">🧠</div>
+  <h2 id="title">Brain Quest</h2>
+  <p id="info"></p>
+  <button class="big" id="go">Start Game</button>
+  <button class="big alt" id="again" hidden>Play Again</button>
+  <button id="mute2"></button>
+</div></div>
+<main>
+  <div class="top"><h1>🧠 Brain Quest</h1><button id="sound"></button></div>
+  <div class="stats">
+    <div>Level<b id="lv">1</b></div>
+    <div>Score<b id="sc">0</b></div>
+    <div>Time<b id="tm">0</b></div>
+  </div>
+  <div class="bar"><i id="fill"></i></div>
+  <p id="msg" aria-live="polite"></p>
+  <div id="board"></div>
+  <div class="actions">
+    <button id="restart">Restart level</button>
+    <button id="next" disabled>Next level</button>
+    <button id="fresh">New game</button>
+  </div>
+</main>
+<script>
+/* 4. GAME DATA */
+const $=id=>document.getElementById(id);
+const EMOJI=['🍎','🚀','🐱','⭐','🎈','🍩','🌈','⚽','🎸','🦋'];
+const ODD=[['😀','😃'],['🌕','🌖'],['🐶','🐺'],['🍊','🍑'],['🕐','🕑']];
+let level=1,score=0,startScore=0,time=0,limit=0,timer=null,run=0,done=false;
+try{const s=JSON.parse(localStorage.getItem('bq'));if(s){level=s.level;score=s.score}}catch(e){}
+const save=(l,s)=>{try{localStorage.setItem('bq',JSON.stringify({level:l,score:s}))}catch(e){}};
+
+/* HIGH SCORE, SOUND AND SCREENS */
+let high=0,muted=false,audio=null,action=null;
+try{high=+localStorage.getItem('bqHi')||0;muted=localStorage.getItem('bqMute')==='1'}catch(e){}
+high=Math.max(high,score);
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function beep(...notes){
+  if(muted)return;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();
+    notes.forEach((f,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.11;
+      o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);
+      o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.16)});
+  }catch(e){}
+}
+function soundLabel(){$('sound').textContent=$('mute2').textContent=muted?'🔇 Sound off':'🔊 Sound on'}
+function screen(icon,title,info,label,fn,again){
+  $('icon').textContent=icon;$('title').textContent=title;$('info').textContent=info;
+  $('go').textContent=label;action=fn;$('again').hidden=!again;$('screen').hidden=false;
+}
+
+/* 5. HELPERS */
+const rand=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const say=t=>$('msg').textContent=t;
+/* a delayed action is ignored if the player has restarted meanwhile */
+const later=(fn,ms)=>{const id=run;setTimeout(()=>{if(id===run)fn()},ms)};
+function tile(text,click,cls){
+  const b=document.createElement('button');
+  b.className='tile '+(cls||'');b.textContent=text;b.onclick=()=>{if(!done){beep(440);click(b)}};
+  $('board').appendChild(b);return b;
+}
+function grid(cols){$('board').innerHTML='';$('board').style.gridTemplateColumns=`repeat(${cols},1fr)`}
+function show(){$('lv').textContent=level+'/20';$('sc').textContent=score;$('tm').textContent=time;
+  $('fill').style.width=(time/limit*100)+'%'}
+
+/* 6. TIMER, WIN, LOSE */
+function startTimer(){timer=setInterval(()=>{time--;show();if(time<=0)lose()},1000)}
+function lose(){
+  done=true;clearInterval(timer);run++;beep(300,220,160);say('⏰ Time is up!');
+  screen('⏰','Time is up',`Level ${level} of 20\nHigh score: ${high}`,'Play Again',replay);
+}
+function win(){
+  done=true;clearInterval(timer);
+  const gain=level*100+time*10;score+=gain;show();beep(523,659,784,1047);
+  const record=score>high;if(record){high=score;store('bqHi',high)}
+  const info=`Points earned: ${gain}\nTime left: ${time} seconds\nScore: ${score}\n${record?'New high score!':'High score: '+high}`;
+  const final=level===20;
+  if(final)save(1,0);else{save(level+1,score);$('next').disabled=false}
+  say(`🎉 Well done! +${gain} points`);
+  later(()=>{
+    if(final)screen('🏆','You finished all 20 levels!',info,'Play Again',newGame);
+    else screen('🎉',`Level ${level} complete`,info,'Next level',nextLevel,true);
+  },600);
+}
+function mistake(){beep(180);score=Math.max(0,score-20);time=Math.max(1,time-2);show()}
+
+/* 7. FOUR PUZZLE TYPES. d = difficulty from 0 to 4 */
+function pairs(d){
+  say('Find all the matching pairs');grid(4);
+  const n=d+4;let first=null,busy=false,found=0;
+  const list=shuffle(EMOJI.slice(0,n).flatMap(e=>[e,e]));
+  list.forEach(e=>tile('?',b=>{
+    if(busy||b.classList.contains('open'))return;
+    b.textContent=e;b.classList.add('open');
+    if(!first){first=b;return}
+    const a=first;first=null;
+    if(a.textContent===e){a.classList.add('good');b.classList.add('good');if(++found===n)win();return}
+    busy=true;mistake();
+    later(()=>{[a,b].forEach(x=>{x.textContent='?';x.classList.remove('open')});busy=false},700);
+  }));
+  startTimer();
+}
+function pattern(d){
+  say('👀 Remember the yellow tiles');
+  const size=[3,4,4,5,5][d],n=d+3;grid(size);
+  const lit=new Set(shuffle([...Array(size*size).keys()]).slice(0,n));
+  let ready=false,found=0;
+  const tiles=[...Array(size*size).keys()].map(i=>tile('',b=>{
+    if(!ready||b.classList.contains('good'))return;
+    if(lit.has(i)){b.classList.add('good');if(++found===n)win()}
+    else{b.classList.add('bad');mistake();later(()=>b.classList.remove('bad'),400)}
+  },lit.has(i)?'open':''));
+  later(()=>{tiles.forEach(t=>t.classList.remove('open'));ready=true;say(`Tap the ${n} tiles you saw`);startTimer()},2000+d*200);
+}
+function numbers(d){
+  let solved=0;
+  const ask=()=>{
+    const s=1+rand(5),k=2+rand(4+d);let a=[d===1?50+s:s];
+    for(let i=1;i<6;i++){const p=a[i-1];
+      a.push(d===0?p+k : d===1?p-k+40*(i===1) : d===2?p*2+(k%2) : d===3?p+k+i : (i<2?p+k:p+a[i-2]))}
+    const ans=a.pop();
+    say(`What comes next? ${a.join(', ')}, …  (${solved+1} of 3)`);grid(2);
+    shuffle([ans,ans+1,ans-2,ans+k+2]).forEach(v=>tile(v,b=>{
+      if(v===ans){b.classList.add('good');done=true;
+        later(()=>{if(time<=0)return;done=false;if(++solved===3)win();else ask()},400);
+        /* pause the answers during the short delay */
+      }else{b.classList.add('bad');b.disabled=true;mistake()}
+    },'wide'));
+  };
+  ask();startTimer();
+}
+function oddOne(d){
+  let solved=0;const size=d+3;
+  const ask=()=>{
+    say(`Tap the odd one out (${solved+1} of 3)`);grid(size);
+    const [same,diff]=ODD[(d+solved)%5],spot=rand(size*size);
+    for(let i=0;i<size*size;i++)tile(i===spot?diff:same,b=>{
+      if(i!==spot){b.classList.add('bad');mistake();return}
+      if(++solved===3)win();else ask();
+    });
+  };
+  ask();startTimer();
+}
+
+/* 8. START A LEVEL */
+function start(){
+  run++;clearInterval(timer);done=false;startScore=score;
+  const d=Math.floor((level-1)/4),type=(level-1)%4;
+  limit=time=[60,35,45,35][type]+[0,0,d*2,0][type]+(type===0?d*5:-d*2);
+  $('next').disabled=true;show();
+  [pairs,pattern,numbers,oddOne][type](d);
+}
+function replay(){score=startScore;save(level,score);start()}
+function nextLevel(){level++;start()}
+function newGame(){level=1;score=0;save(1,0);start()}
+$('restart').onclick=replay;
+$('next').onclick=nextLevel;
+let armed=false;
+$('fresh').onclick=()=>{
+  if(!armed){armed=true;$('fresh').textContent='Tap to confirm';setTimeout(()=>{armed=false;$('fresh').textContent='New game'},2500);return}
+  armed=false;$('fresh').textContent='New game';newGame();
+};
+$('go').onclick=()=>{$('screen').hidden=true;beep(660);action()};
+$('again').onclick=()=>{$('screen').hidden=true;replay()};
+$('sound').onclick=$('mute2').onclick=()=>{muted=!muted;store('bqMute',muted?'1':'0');soundLabel();beep(660)};
+soundLabel();
+screen('🧠','Brain Quest',`20 levels of memory and puzzles\nHigh score: ${high}${level>1?'\nYou will continue from level '+level:''}`,'Start Game',start);
+</script>
+</body>
+</html>
